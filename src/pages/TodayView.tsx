@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   getEffectiveFlexionTarget,
+  getExerciseDoneCount,
   getPhaseById,
   getPhaseMilestoneProgress,
   getSuggestedPhaseByTime,
@@ -14,8 +15,10 @@ import type {
   RehabProtocol,
   SorenessEvaluation,
 } from '../types/rehab';
+import { ExerciseDiagram } from '../components/ExerciseDiagram';
 import { ExerciseTimerModal } from '../components/ExerciseTimerModal';
-import { IconAlert, IconCheck, IconChevron, IconShield, IconTimer } from '../components/Icons';
+import { GoniometerModal, type GoniometerMode } from '../components/GoniometerModal';
+import { IconAlert, IconCheck, IconShield } from '../components/Icons';
 
 interface TodayViewProps {
   today: string;
@@ -24,17 +27,18 @@ interface TodayViewProps {
   todayLog: DailyLog;
   milestones: MilestoneState;
   soreness: SorenessEvaluation;
-  onIncrementExerciseSet: (exerciseId: string, targetSets: number) => void;
+  onSetExerciseCount: (exerciseId: string, nextCount: number, targetTotal: number) => void;
+  onSaveAngle: (mode: GoniometerMode, angleDeg: number) => void;
   onToggleRedFlag: (redFlagId: string) => void;
   onNavigate: (tab: 'today' | 'log' | 'plan' | 'settings') => void;
 }
 
-const CATEGORY_LABEL: Record<string, string> = {
-  mobility: '活动度',
-  activation: '肌群唤醒',
-  strength: '肌力控制',
-  balance: '平衡本体',
-  recovery: '消肿循环',
+const SHORT_PHASE_NAME: Record<string, string> = {
+  prehab: '术前准备期',
+  'phase-1': '保护消肿期 · 术后 0–2 周',
+  'phase-2': '恢复弯腿期 · 术后 2–6 周',
+  'phase-3': '强化肌力期 · 术后 6–16 周',
+  'phase-4': '重返运动期 · 术后 4 个月+',
 };
 
 export function TodayView({
@@ -44,12 +48,14 @@ export function TodayView({
   todayLog,
   milestones,
   soreness,
-  onIncrementExerciseSet,
+  onSetExerciseCount,
+  onSaveAngle,
   onToggleRedFlag,
   onNavigate,
 }: TodayViewProps) {
   const [redFlagsOpen, setRedFlagsOpen] = useState(todayLog.redFlagsChecked.length > 0);
   const [activeTimerItem, setActiveTimerItem] = useState<ResolvedExercise | null>(null);
+  const [gonioMode, setGonioMode] = useState<GoniometerMode | null>(null);
 
   const activePhase = getPhaseById(protocol, profile.activePhaseId);
   const suggestedPhaseId = getSuggestedPhaseByTime(profile, protocol, today);
@@ -57,11 +63,13 @@ export function TodayView({
   const flexionGoal = getEffectiveFlexionTarget(activePhase, profile);
   const exercises = resolvePhaseExercises(activePhase, profile);
 
-  const availableExercises = exercises.filter((e) => !e.disabledByMeniscus);
-  const completedCount = availableExercises.filter((item) => {
-    const rec = todayLog.exercises[item.exercise.id];
-    return rec && rec.completedSets >= item.effectiveSets;
-  }).length;
+  const available = exercises.filter((e) => !e.disabledByMeniscus);
+  const totalTargetAll = available.reduce((sum, item) => sum + item.targetTotalCount, 0);
+  const totalDoneAll = available.reduce((sum, item) => {
+    const done = getExerciseDoneCount(todayLog.exercises[item.exercise.id], item);
+    return sum + Math.min(done, item.targetTotalCount);
+  }, 0);
+  const todayPercent = totalTargetAll > 0 ? Math.round((totalDoneAll / totalTargetAll) * 100) : 0;
 
   const shouldSuggestReview =
     profile.mode === 'postop' &&
@@ -69,142 +77,134 @@ export function TodayView({
     protocol.phases.findIndex((p) => p.id === suggestedPhaseId) >
       protocol.phases.findIndex((p) => p.id === activePhase.id);
 
-  const sorenessBannerClass =
-    soreness.level === 'stop'
-      ? 'banner--danger'
-      : soreness.level === 'caution'
-        ? 'banner--caution'
-        : 'banner--ok';
+  const ringRadius = 31;
+  const ringCirc = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCirc * (1 - todayPercent / 100);
 
   return (
     <>
-      {/* 阶段与今日概览 */}
-      <section className="panel" aria-label="今日康复概览">
-        <div className="row-between" style={{ alignItems: 'flex-start' }}>
-          <div>
-            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-              <span className="badge badge--brand mono">{activePhase.code}</span>
-              <span className="small" style={{ color: 'var(--ink-muted)' }}>
-                {activePhase.windowLabel}
-              </span>
-            </div>
-            <h2 style={{ margin: '6px 0 4px', fontSize: 17, fontWeight: 600 }}>{activePhase.title}</h2>
-            <p className="muted" style={{ margin: 0 }}>
-              {activePhase.clinicalFocus}
-            </p>
+      {/* 1. 顶部一眼看懂的核心进度卡 */}
+      <section className="hero-card" aria-label="今日康复进度">
+        <div style={{ minWidth: 0 }}>
+          <div className="hero-kicker">{SHORT_PHASE_NAME[activePhase.id] ?? activePhase.title}</div>
+          <div className="hero-goal tabular">
+            {flexionGoal.isCappedByMeniscus
+              ? `弯腿限 ≤ ${flexionGoal.targetDeg}°`
+              : `目标弯腿 ${flexionGoal.targetDeg}°`}
+          </div>
+          <div className="hero-sub">
+            先保证完全伸直 {activePhase.romTarget.extensionTargetDeg}°
+            {profile.hasMeniscusRepair ? ' · 半月板保护中' : ''}
           </div>
         </div>
 
-        <div className="metrics-grid">
-          <div className="metric-cell">
-            <div className="metric-label">今日训练</div>
-            <div className="metric-value tabular">
-              {completedCount}/{availableExercises.length}
-            </div>
-            <div className="metric-sub">已达标项目</div>
-          </div>
-          <div className="metric-cell">
-            <div className="metric-label">伸直目标</div>
-            <div className="metric-value tabular">{activePhase.romTarget.extensionTargetDeg}°</div>
-            <div className="metric-sub">
-              今日 {todayLog.extensionDeficitDeg !== null ? `${todayLog.extensionDeficitDeg}°` : '未记'}
-            </div>
-          </div>
-          <div className="metric-cell">
-            <div className="metric-label">{flexionGoal.isCappedByMeniscus ? '屈膝上限' : '屈膝目标'}</div>
-            <div className="metric-value tabular">
-              {flexionGoal.isCappedByMeniscus ? `≤${flexionGoal.targetDeg}°` : `${flexionGoal.targetDeg}°`}
-            </div>
-            <div className="metric-sub">
-              今日 {todayLog.flexionDeg !== null ? `${todayLog.flexionDeg}°` : '未记'}
-            </div>
+        <div className="hero-ring" aria-label={`今日已完成 ${todayPercent}%`}>
+          <svg width="76" height="76" viewBox="0 0 76 76" style={{ transform: 'rotate(-90deg)' }}>
+            <circle cx="38" cy="38" r={ringRadius} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="6" />
+            <circle
+              cx="38"
+              cy="38"
+              r={ringRadius}
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="6"
+              strokeLinecap="round"
+              strokeDasharray={ringCirc}
+              strokeDashoffset={ringOffset}
+              style={{ transition: 'stroke-dashoffset 220ms ease' }}
+            />
+          </svg>
+          <div className="hero-ring-label">
+            <span className="hero-ring-pct tabular">{todayPercent}%</span>
+            <span className="hero-ring-sub">今日完成</span>
           </div>
         </div>
       </section>
 
-      {/* 达标制阶段核对提醒（不按天数强行跳转） */}
+      {/* 仅当真正有疼痛/肿胀异常或阶段该核对时才展示提醒，平时保持首屏干净 */}
+      {soreness.level !== 'ok' && (
+        <div className={`banner ${soreness.level === 'stop' ? 'banner--danger' : 'banner--caution'}`}>
+          <IconAlert size={18} className="banner-icon" />
+          <div className="banner-body">
+            <div className="banner-title">{soreness.title}</div>
+            <div>{soreness.reasons[0] ?? soreness.summary}</div>
+          </div>
+        </div>
+      )}
+
       {shouldSuggestReview && (
         <div className="banner banner--info">
           <IconShield size={18} className="banner-icon" />
           <div className="banner-body">
-            <div className="banner-title">已进入下一阶段参考周期，请先核对达标标准</div>
-            <div>
-              当前阶段核心门槛已完成 {milestoneStats.criticalCompleted}/{milestoneStats.criticalTotal} 项。按循证原则，满足伸直与无痛标准后再手动切换阶段更安全。
+            <div className="banner-title">时间已到下一阶段，先核对达标项</div>
+            <div className="small">
+              本阶段核心达标 {milestoneStats.criticalCompleted}/{milestoneStats.criticalTotal} 项，满足后再切换更稳妥。
             </div>
-            <div style={{ marginTop: 8 }}>
+            <div style={{ marginTop: 6 }}>
               <button type="button" className="btn btn--secondary btn--sm" onClick={() => onNavigate('plan')}>
-                前往核对达标清单
+                去计划页核对
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* 24 小时负荷反应摘要 */}
-      <div className={`banner ${sorenessBannerClass}`}>
-        {soreness.level === 'ok' ? (
-          <IconShield size={18} className="banner-icon" />
-        ) : (
-          <IconAlert size={18} className="banner-icon" />
-        )}
-        <div className="banner-body">
-          <div className="banner-title">{soreness.title}</div>
-          <div>{soreness.summary}</div>
-          {soreness.reasons.length > 0 && (
-            <ul style={{ margin: '6px 0 0', paddingLeft: 16 }}>
-              {soreness.reasons.map((r, i) => (
-                <li key={i}>{r}</li>
-              ))}
-            </ul>
-          )}
-          <div style={{ marginTop: 8 }}>
-            <button type="button" className="btn btn--secondary btn--sm" onClick={() => onNavigate('log')}>
-              记录今日角度与疼痛（15 秒）
-            </button>
-          </div>
+      {/* 2. 膝盖角度（点一下直接打开手机传感器量角器） */}
+      <section className="panel" aria-label="膝盖角度测量">
+        <div className="section-head" style={{ marginBottom: 4 }}>
+          <h2 className="section-title">膝盖角度</h2>
+          <span className="section-meta">点一下用手机量角</span>
         </div>
-      </div>
 
-      {/* 红旗症状速检（折叠抽屉） */}
-      <section className="panel panel--flush" aria-label="安全红旗症状自查">
-        <button
-          type="button"
-          onClick={() => setRedFlagsOpen((v) => !v)}
-          style={{
-            width: '100%',
-            padding: '13px 16px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            background: todayLog.redFlagsChecked.length > 0 ? 'var(--danger-bg)' : 'var(--bg-surface)',
-          }}
-        >
-          <div className="row" style={{ gap: 8 }}>
-            <IconAlert
-              size={18}
-              style={{ color: todayLog.redFlagsChecked.length > 0 ? 'var(--danger-text)' : 'var(--caution-text)' }}
-            />
-            <span style={{ fontWeight: 600, fontSize: 14 }}>
-              训练前红旗安全自检
-              {todayLog.redFlagsChecked.length > 0 ? `（已勾选 ${todayLog.redFlagsChecked.length} 项）` : ''}
-            </span>
+        <button type="button" className="rom-row" onClick={() => setGonioMode('flexion')}>
+          <div>
+            <div className="small muted">弯腿角度（目标 {flexionGoal.isCappedByMeniscus ? `≤${flexionGoal.targetDeg}°` : `${flexionGoal.targetDeg}°`}）</div>
+            <div className={`rom-val tabular ${todayLog.flexionDeg === null ? 'rom-val--empty' : ''}`}>
+              {todayLog.flexionDeg !== null ? `${todayLog.flexionDeg}°` : '点这里量一次弯腿'}
+            </div>
           </div>
-          <IconChevron
-            size={18}
-            style={{
-              color: 'var(--ink-muted)',
-              transform: redFlagsOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-              transition: 'transform 160ms ease',
-            }}
-          />
+          <span className="badge badge--brand">去量角</span>
         </button>
 
+        <button type="button" className="rom-row" onClick={() => setGonioMode('extension')}>
+          <div>
+            <div className="small muted">伸直情况（越接近 0° 越好）</div>
+            <div className={`rom-val tabular ${todayLog.extensionDeficitDeg === null ? 'rom-val--empty' : ''}`}>
+              {todayLog.extensionDeficitDeg !== null
+                ? todayLog.extensionDeficitDeg === 0
+                  ? '0° 完全伸直'
+                  : `差 ${todayLog.extensionDeficitDeg}°`
+                : '点这里量一次伸直'}
+            </div>
+          </div>
+          <span className="badge badge--brand">去量角</span>
+        </button>
+      </section>
+
+      {/* 3. 今日训练列表：点卡片直接看动态示范并跟练 */}
+      <section>
+        <div className="section-head">
+          <div>
+            <h2 className="section-title">今日训练</h2>
+            <span className="section-meta">点动作直接看骨科动态示范并跟练</span>
+          </div>
+          <button
+            type="button"
+            className={`badge ${todayLog.redFlagsChecked.length > 0 ? 'badge--danger' : 'badge--neutral'}`}
+            style={{ padding: '4px 9px' }}
+            onClick={() => setRedFlagsOpen((v) => !v)}
+          >
+            {todayLog.redFlagsChecked.length > 0
+              ? `已勾 ${todayLog.redFlagsChecked.length} 项不适`
+              : '不适自查'}
+          </button>
+        </div>
+
         {redFlagsOpen && (
-          <div style={{ padding: '0 16px 14px', borderTop: '1px solid var(--border-hairline)' }}>
-            <p className="muted small" style={{ margin: '10px 0 6px' }}>
-              如出现以下任意一项，请勾选并暂停当日训练，及时联系主刀医生：
-            </p>
+          <div className="panel" style={{ marginBottom: 10 }}>
+            <div className="small" style={{ fontWeight: 600, color: 'var(--danger-text)', marginBottom: 4 }}>
+              出现下面任何一种情况，今天先停练并联系医生：
+            </div>
             {protocol.redFlags.map((rf) => {
               const checked = todayLog.redFlagsChecked.includes(rf.id);
               return (
@@ -218,9 +218,7 @@ export function TodayView({
                     {checked && <IconCheck size={14} />}
                   </span>
                   <span style={{ flex: 1 }}>
-                    <span style={{ display: 'block', fontWeight: 600, fontSize: 13.5, color: 'var(--ink-primary)' }}>
-                      {rf.title}
-                    </span>
+                    <span style={{ display: 'block', fontWeight: 600, fontSize: 13.5 }}>{rf.title}</span>
                     <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-secondary)', marginTop: 2 }}>
                       {rf.action}
                     </span>
@@ -230,97 +228,88 @@ export function TodayView({
             })}
           </div>
         )}
-      </section>
 
-      {/* 今日训练处方清单 */}
-      <section>
-        <div className="section-head">
-          <h3 className="section-title">今日训练处方</h3>
-          <span className="section-meta">{today}</span>
-        </div>
-
-        <div className="panel panel--flush">
+        <div className="stack-sm">
           {exercises.map((item) => {
-            const { exercise, disabledByMeniscus, meniscusWarning, effectiveSets, effectiveReps } = item;
-            const record = todayLog.exercises[exercise.id];
-            const doneSets = record?.completedSets ?? 0;
-            const isDone = !disabledByMeniscus && doneSets >= effectiveSets;
+            const { exercise, disabledByMeniscus, targetTotalCount } = item;
+            const doneCount = getExerciseDoneCount(todayLog.exercises[exercise.id], item);
+            const isDone = !disabledByMeniscus && doneCount >= targetTotalCount;
+            const pct = Math.min(100, Math.round((doneCount / Math.max(1, targetTotalCount)) * 100));
 
-            const specText =
+            const shortSpec =
               exercise.timerMode === 'duration'
-                ? `${effectiveSets} 组 × 每次 ${Math.round(exercise.holdSeconds / 60)} 分钟 · ${exercise.frequency}`
-                : `${effectiveSets} 组 × ${effectiveReps} 次 · 保持 ${exercise.holdSeconds} 秒 / 休 ${exercise.restSeconds} 秒 · ${exercise.frequency}`;
+                ? `每次 ${Math.round(exercise.holdSeconds / 60)} 分钟 · 今日 ${targetTotalCount} 次`
+                : `每次保持 ${exercise.holdSeconds} 秒 · 今日目标 ${targetTotalCount} 次`;
 
             return (
-              <article
+              <button
                 key={exercise.id}
-                className={`exercise-row ${disabledByMeniscus ? 'exercise-row--disabled' : ''}`}
+                type="button"
+                disabled={disabledByMeniscus}
+                className={`ex-card ${disabledByMeniscus ? 'ex-card--disabled' : ''}`}
+                onClick={() => !disabledByMeniscus && setActiveTimerItem(item)}
               >
-                <div className="exercise-top">
-                  <div style={{ minWidth: 0 }}>
-                    <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
-                      <span className="badge badge--neutral">{CATEGORY_LABEL[exercise.category] ?? '训练'}</span>
-                      {disabledByMeniscus ? (
-                        <span className="badge badge--caution">半月板保护暂停</span>
-                      ) : isDone ? (
-                        <span className="badge badge--ok">今日已完成</span>
-                      ) : (
-                        <span className="badge badge--brand tabular">
-                          进度 {doneSets}/{effectiveSets} 组
-                        </span>
-                      )}
+                <ExerciseDiagram
+                  exerciseId={exercise.id}
+                  hasMeniscusRepair={profile.hasMeniscusRepair}
+                  variant="thumbnail"
+                />
+
+                <div className="ex-card-body">
+                  <div className="row-between">
+                    <h3 className="ex-card-title">{exercise.name}</h3>
+                    {disabledByMeniscus ? (
+                      <span className="badge badge--caution">半月板暂停</span>
+                    ) : isDone ? (
+                      <span className="badge badge--ok">已完成</span>
+                    ) : null}
+                  </div>
+                  <div className="ex-card-desc">
+                    {disabledByMeniscus ? '半月板缝合保护期暂不做，待复诊放行' : shortSpec}
+                  </div>
+                  {!disabledByMeniscus && (
+                    <div className="ex-card-foot">
+                      <div className="progress-track">
+                        <div
+                          className={`progress-fill ${isDone ? 'progress-fill--done' : ''}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <span className="small tabular" style={{ color: 'var(--ink-secondary)', fontWeight: 600 }}>
+                        {doneCount}/{targetTotalCount} 次
+                      </span>
                     </div>
-                    <h4 className="exercise-name">{exercise.name}</h4>
-                    <div className="exercise-spec tabular">{specText}</div>
-                  </div>
+                  )}
                 </div>
-
-                <p className="exercise-summary">{exercise.summary}</p>
-
-                {meniscusWarning && (
-                  <div className="banner banner--caution" style={{ marginTop: 10, padding: '8px 10px' }}>
-                    <div className="banner-body small">{meniscusWarning}</div>
-                  </div>
-                )}
-
-                {!disabledByMeniscus && (
-                  <div className="exercise-actions">
-                    <button
-                      type="button"
-                      className="btn btn--primary"
-                      onClick={() => setActiveTimerItem(item)}
-                    >
-                      <IconTimer size={17} />
-                      节拍计时
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--secondary"
-                      onClick={() => onIncrementExerciseSet(exercise.id, effectiveSets)}
-                    >
-                      <IconCheck size={16} />
-                      {isDone ? '多记 1 组' : '记完 1 组'}
-                    </button>
-                  </div>
-                )}
-              </article>
+              </button>
             );
           })}
         </div>
       </section>
 
-      <p className="muted small" style={{ margin: '2px 0 0', lineHeight: 1.6 }}>
-        {protocol.disclaimer}
+      <p className="muted small" style={{ margin: '4px 0 0', textAlign: 'center' }}>
+        辅助居家练习与记录，具体进度一律以主刀医生医嘱为准。
       </p>
 
       {activeTimerItem && (
         <ExerciseTimerModal
           item={activeTimerItem}
-          completedSets={todayLog.exercises[activeTimerItem.exercise.id]?.completedSets ?? 0}
-          onRecordSet={() =>
-            onIncrementExerciseSet(activeTimerItem.exercise.id, activeTimerItem.effectiveSets)
+          hasMeniscusRepair={profile.hasMeniscusRepair}
+          completedCount={getExerciseDoneCount(todayLog.exercises[activeTimerItem.exercise.id], activeTimerItem)}
+          onChangeCount={(nextCount) =>
+            onSetExerciseCount(activeTimerItem.exercise.id, nextCount, activeTimerItem.targetTotalCount)
           }
           onClose={() => setActiveTimerItem(null)}
+        />
+      )}
+
+      {gonioMode && (
+        <GoniometerModal
+          mode={gonioMode}
+          initialValue={gonioMode === 'flexion' ? todayLog.flexionDeg : todayLog.extensionDeficitDeg}
+          meniscusCapDeg={flexionGoal.isCappedByMeniscus ? flexionGoal.targetDeg : null}
+          onSave={(deg) => onSaveAngle(gonioMode, deg)}
+          onClose={() => setGonioMode(null)}
         />
       )}
     </>

@@ -96,6 +96,8 @@ export interface ExerciseCompletion {
   exerciseId: string;
   completedSets: number;
   targetSets: number;
+  completedReps?: number;
+  targetReps?: number;
   completedAt: string;
 }
 

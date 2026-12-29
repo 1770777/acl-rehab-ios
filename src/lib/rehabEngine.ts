@@ -118,20 +118,40 @@ export interface ResolvedExercise {
   effectiveFlexionCapDeg: number | null;
   effectiveSets: number;
   effectiveReps: number;
+  targetTotalCount: number;
 }
 
 export function resolvePhaseExercises(phase: RehabPhase, profile: PatientProfile): ResolvedExercise[] {
   return phase.exercises.map((exercise) => {
     const override = profile.hasMeniscusRepair ? exercise.meniscusOverride : undefined;
+    const effectiveSets = override?.targetSets ?? exercise.sets;
+    const effectiveReps = override?.targetReps ?? exercise.reps;
+    const targetTotalCount =
+      exercise.timerMode === 'duration' ? effectiveSets : Math.max(1, effectiveSets * effectiveReps);
     return {
       exercise,
       disabledByMeniscus: Boolean(override?.disabled),
       meniscusWarning: override?.warning ?? null,
       effectiveFlexionCapDeg: override?.maxFlexionDeg ?? null,
-      effectiveSets: override?.targetSets ?? exercise.sets,
-      effectiveReps: override?.targetReps ?? exercise.reps,
+      effectiveSets,
+      effectiveReps,
+      targetTotalCount,
     };
   });
+}
+
+export function getExerciseDoneCount(
+  record: { completedSets: number; completedReps?: number } | undefined,
+  item: ResolvedExercise,
+): number {
+  if (!record) return 0;
+  if (typeof record.completedReps === 'number') {
+    return Math.max(0, record.completedReps);
+  }
+  if (item.exercise.timerMode === 'duration') {
+    return Math.max(0, record.completedSets);
+  }
+  return Math.max(0, record.completedSets * item.effectiveReps);
 }
 
 export function getEffectiveFlexionTarget(phase: RehabPhase, profile: PatientProfile): {
@@ -291,7 +311,9 @@ export function buildClinicSummaryText(
   if (recent.length > 0) {
     lines.push('', '近期每日明细（日期 | 伸直差 | 屈膝 | 疼痛 | 肿胀 | 打卡动作数）：');
     for (const log of recent.slice(0, 7)) {
-      const doneCount = Object.values(log.exercises).filter((e) => e.completedSets > 0).length;
+      const doneCount = Object.values(log.exercises).filter(
+        (e) => (e.completedReps ?? e.completedSets) > 0,
+      ).length;
       lines.push(
         `${log.date} | 伸直:${log.extensionDeficitDeg ?? '-'}° | 屈膝:${log.flexionDeg ?? '-'}° | 痛:${log.painVas ?? '-'} | 肿:${log.swelling ? SWELLING_LABELS[log.swelling] : '-'} | 完成:${doneCount}项`,
       );

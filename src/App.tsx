@@ -4,7 +4,6 @@ import {
   evaluateSorenessRules,
   formatLocalDate,
   getDaysFromSurgery,
-  getPhaseById,
 } from './lib/rehabEngine';
 import {
   createInitialState,
@@ -20,13 +19,14 @@ import {
   type StorageHealth,
 } from './lib/storage';
 import type { DailyLog, PatientProfile, PhaseId, RehabProtocol } from './types/rehab';
+import type { GoniometerMode } from './components/GoniometerModal';
 import { TodayView } from './pages/TodayView';
 import { LogView } from './pages/LogView';
 import { PlanView } from './pages/PlanView';
 import { SettingsView } from './pages/SettingsView';
 import { IconAlert, IconChart, IconPlan, IconSettings, IconToday } from './components/Icons';
 
-type TabKey = 'today' | 'log' | 'plan' | 'settings';
+type TabKey = 'today' | 'plan' | 'log' | 'settings';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('today');
@@ -49,7 +49,7 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), 2800);
+    const id = window.setTimeout(() => setToast(null), 2600);
     return () => window.clearTimeout(id);
   }, [toast]);
 
@@ -102,30 +102,35 @@ export function App() {
     });
   }, []);
 
-  const handleIncrementExerciseSet = useCallback(
-    (exerciseId: string, targetSets: number) => {
-      let computedSets = 1;
-      updateLogForDate(today, (base) => {
-        const current = base.exercises[exerciseId];
-        computedSets = (current?.completedSets ?? 0) + 1;
-        return {
-          ...base,
-          exercises: {
-            ...base.exercises,
-            [exerciseId]: {
-              exerciseId,
-              completedSets: computedSets,
-              targetSets,
-              completedAt: new Date().toISOString(),
-            },
+  const handleSetExerciseCount = useCallback(
+    (exerciseId: string, nextCount: number, targetTotal: number) => {
+      const safe = Math.max(0, nextCount);
+      updateLogForDate(today, (base) => ({
+        ...base,
+        exercises: {
+          ...base.exercises,
+          [exerciseId]: {
+            exerciseId,
+            completedSets: safe >= targetTotal ? 1 : 0,
+            targetSets: 1,
+            completedReps: safe,
+            targetReps: targetTotal,
+            completedAt: new Date().toISOString(),
           },
-        };
-      });
-      notify(
-        computedSets >= targetSets
-          ? `已完成 ${computedSets}/${targetSets} 组（本项今日达标）`
-          : `已记录第 ${computedSets}/${targetSets} 组`,
+        },
+      }));
+    },
+    [today, updateLogForDate],
+  );
+
+  const handleSaveAngle = useCallback(
+    (mode: GoniometerMode, angleDeg: number) => {
+      updateLogForDate(today, (base) =>
+        mode === 'flexion'
+          ? { ...base, flexionDeg: angleDeg }
+          : { ...base, extensionDeficitDeg: angleDeg },
       );
+      notify(mode === 'flexion' ? `已保存今日弯腿角度 ${angleDeg}°` : `已保存今日伸直角度 ${angleDeg}°`);
     },
     [notify, today, updateLogForDate],
   );
@@ -180,7 +185,7 @@ export function App() {
         mode: phaseId === 'prehab' ? 'prehab' : 'postop',
         manualPhaseOverride: true,
       });
-      notify('已更新当前执行阶段');
+      notify('已切换到这个康复阶段');
     },
     [handleUpdateProfile, notify],
   );
@@ -202,20 +207,19 @@ export function App() {
     const clean = createInitialState();
     setState(clean);
     void replaceAllState(clean);
-    notify('已清空本机记录并恢复初始状态');
+    notify('已清空本机记录');
   }, [notify]);
 
-  const activePhase = getPhaseById(state.protocol, state.profile.activePhaseId);
   const daysFromSurgery = getDaysFromSurgery(state.profile.surgeryDate, today);
 
   const statusHeadline = (() => {
     if (state.profile.mode === 'prehab' || daysFromSurgery === null || daysFromSurgery < 0) {
       if (daysFromSurgery !== null && daysFromSurgery < 0) {
-        return `距手术 ${Math.abs(daysFromSurgery)} 天 · 术前准备`;
+        return `距手术还有 ${Math.abs(daysFromSurgery)} 天`;
       }
-      return '术前准备期 · 尚未手术';
+      return '术前准备 · 还没做手术';
     }
-    return `术后第 ${daysFromSurgery} 天 · 第 ${Math.floor(daysFromSurgery / 7) + 1} 周`;
+    return `术后第 ${daysFromSurgery} 天（第 ${Math.floor(daysFromSurgery / 7) + 1} 周）`;
   })();
 
   return (
@@ -223,36 +227,31 @@ export function App() {
       <header className="app-header">
         <div className="header-identity">
           <div className="header-kicker">
-            <span>ACL 康复记录</span>
+            <span>ACL 康复助手</span>
             <span>·</span>
-            <span>{state.profile.affectedSide === 'left' ? '左膝' : '右膝'}</span>
-            {!runtimeEnv.isOnline && <span className="badge badge--neutral">离线模式</span>}
+            <span>{state.profile.affectedSide === 'left' ? '左腿' : '右腿'}</span>
+            {!runtimeEnv.isOnline && <span className="badge badge--neutral">离线</span>}
           </div>
           <h1 className="header-title tabular">{statusHeadline}</h1>
         </div>
         <div className="header-badges">
           {state.profile.hasMeniscusRepair && <span className="badge badge--caution">半月板保护</span>}
-          <span className="badge badge--brand mono">{activePhase.code}</span>
         </div>
       </header>
 
       <main className="app-main">
-        {/* 微信内置浏览器防丢失拦截提示 */}
         {runtimeEnv.isWeChat && (
           <div className="banner banner--caution" role="alert">
             <IconAlert size={18} className="banner-icon" />
-            <div className="banner-body">
-              <div className="banner-title">检测到在微信内打开，存在清缓存丢数据风险</div>
-              <div>
-                请点击右上角“···”选择<strong>在默认浏览器（Safari）打开</strong>，再点底部分享按钮“添加到主屏幕”长期使用。
-              </div>
+            <div className="banner-body small">
+              <strong>微信里清缓存容易丢记录</strong>：点右上角“···” → 在 Safari 打开 → 添加到主屏幕最稳妥。
             </div>
           </div>
         )}
 
         {!loaded ? (
           <div className="panel">
-            <div className="muted">正在从本机 IndexedDB 载入康复记录...</div>
+            <div className="muted">正在载入记录...</div>
           </div>
         ) : activeTab === 'today' ? (
           <TodayView
@@ -262,9 +261,18 @@ export function App() {
             todayLog={todayLog}
             milestones={state.milestones}
             soreness={soreness}
-            onIncrementExerciseSet={handleIncrementExerciseSet}
+            onSetExerciseCount={handleSetExerciseCount}
+            onSaveAngle={handleSaveAngle}
             onToggleRedFlag={handleToggleRedFlag}
             onNavigate={setActiveTab}
+          />
+        ) : activeTab === 'plan' ? (
+          <PlanView
+            profile={state.profile}
+            protocol={state.protocol}
+            milestones={state.milestones}
+            onToggleMilestone={handleToggleMilestone}
+            onSelectActivePhase={handleSelectActivePhase}
           />
         ) : activeTab === 'log' ? (
           <LogView
@@ -275,14 +283,6 @@ export function App() {
             soreness={soreness}
             onUpdateLog={updateLogForDate}
             onNotify={notify}
-          />
-        ) : activeTab === 'plan' ? (
-          <PlanView
-            profile={state.profile}
-            protocol={state.protocol}
-            milestones={state.milestones}
-            onToggleMilestone={handleToggleMilestone}
-            onSelectActivePhase={handleSelectActivePhase}
           />
         ) : (
           <SettingsView
@@ -305,15 +305,7 @@ export function App() {
           onClick={() => setActiveTab('today')}
         >
           <IconToday size={21} />
-          <span>今日训练</span>
-        </button>
-        <button
-          type="button"
-          className={`nav-btn ${activeTab === 'log' ? 'nav-btn--active' : ''}`}
-          onClick={() => setActiveTab('log')}
-        >
-          <IconChart size={21} />
-          <span>记录与曲线</span>
+          <span>今日</span>
         </button>
         <button
           type="button"
@@ -321,7 +313,15 @@ export function App() {
           onClick={() => setActiveTab('plan')}
         >
           <IconPlan size={21} />
-          <span>阶段标准</span>
+          <span>计划</span>
+        </button>
+        <button
+          type="button"
+          className={`nav-btn ${activeTab === 'log' ? 'nav-btn--active' : ''}`}
+          onClick={() => setActiveTab('log')}
+        >
+          <IconChart size={21} />
+          <span>记录</span>
         </button>
         <button
           type="button"
@@ -329,7 +329,7 @@ export function App() {
           onClick={() => setActiveTab('settings')}
         >
           <IconSettings size={21} />
-          <span>医嘱与备份</span>
+          <span>我的</span>
         </button>
       </nav>
 

@@ -1,10 +1,7 @@
 import { useState } from 'react';
-import {
-  getEffectiveFlexionTarget,
-  getPhaseMilestoneProgress,
-} from '../lib/rehabEngine';
+import { getEffectiveFlexionTarget, getPhaseMilestoneProgress } from '../lib/rehabEngine';
 import type { MilestoneState, PatientProfile, PhaseId, RehabProtocol } from '../types/rehab';
-import { IconAlert, IconCheck } from '../components/Icons';
+import { IconAlert, IconCheck, IconChevron } from '../components/Icons';
 
 interface PlanViewProps {
   profile: PatientProfile;
@@ -13,6 +10,22 @@ interface PlanViewProps {
   onToggleMilestone: (milestoneId: string) => void;
   onSelectActivePhase: (phaseId: PhaseId) => void;
 }
+
+const PHASE_TAB_LABELS: Record<PhaseId, string> = {
+  prehab: '术前',
+  'phase-1': '0-2周',
+  'phase-2': '2-6周',
+  'phase-3': '6-16周',
+  'phase-4': '4月+',
+};
+
+const ICE_SHORT_GUIDE: Record<PhaseId, string> = {
+  prehab: '练后如有酸胀冰敷 15 分钟',
+  'phase-1': '每次练后抬腿冰敷 15–20 分钟',
+  'phase-2': '每次弯腿后冰敷 15–20 分钟',
+  'phase-3': '加量训练后按需冰敷 15 分钟',
+  'phase-4': '慢跑/力量后按需冰敷',
+};
 
 export function PlanView({
   profile,
@@ -23,6 +36,7 @@ export function PlanView({
 }: PlanViewProps) {
   const [viewingPhaseId, setViewingPhaseId] = useState<PhaseId>(profile.activePhaseId);
   const [confirmEarlyAdvance, setConfirmEarlyAdvance] = useState(false);
+  const [redFlagsOpen, setRedFlagsOpen] = useState(false);
 
   const selectedPhase = protocol.phases.find((p) => p.id === viewingPhaseId) ?? protocol.phases[0];
   const currentPhaseIndex = protocol.phases.findIndex((p) => p.id === profile.activePhaseId);
@@ -47,31 +61,28 @@ export function PlanView({
 
   return (
     <>
-      {/* 阶段选择器 */}
-      <section className="panel" aria-label="康复阶段切换">
+      <section className="panel" aria-label="康复阶段计划">
         <div className="section-head">
-          <h2 className="section-title">达标制康复路径</h2>
-          <span className="section-meta">{protocol.protocolVersion}</span>
+          <h2 className="section-title">分阶段康复计划</h2>
+          <span className="section-meta">以达标为准，别盲目赶天数</span>
         </div>
 
-        <div className="segmented" role="tablist" aria-label="康复阶段列表">
+        <div className="segmented" role="tablist" aria-label="阶段切换">
           {protocol.phases.map((p) => {
             const active = p.id === selectedPhase.id;
-            const isExec = p.id === profile.activePhaseId;
             return (
               <button
                 key={p.id}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                className={`segmented-item mono ${active ? 'segmented-item--active' : ''}`}
+                className={`segmented-item ${active ? 'segmented-item--active' : ''}`}
                 onClick={() => {
                   setViewingPhaseId(p.id);
                   setConfirmEarlyAdvance(false);
                 }}
               >
-                {p.code}
-                {isExec ? '·' : ''}
+                {PHASE_TAB_LABELS[p.id] ?? p.code}
               </button>
             );
           })}
@@ -79,50 +90,50 @@ export function PlanView({
 
         <div style={{ marginTop: 14 }}>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
-            <span className="badge badge--brand">{selectedPhase.windowLabel}</span>
             {isCurrentActive && <span className="badge badge--ok">当前执行中</span>}
-            {profile.hasMeniscusRepair && <span className="badge badge--caution">半月板保护生效</span>}
+            {profile.hasMeniscusRepair && <span className="badge badge--caution">半月板保护已开</span>}
           </div>
-          <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 600 }}>{selectedPhase.title}</h3>
+          <h3 style={{ margin: '0 0 4px', fontSize: 17, fontWeight: 600 }}>{selectedPhase.title}</h3>
           <p className="muted" style={{ margin: 0 }}>
             {selectedPhase.clinicalFocus}
           </p>
         </div>
 
-        <div className="metrics-grid">
-          <div className="metric-cell">
-            <div className="metric-label">伸直标准</div>
-            <div className="metric-value tabular">{selectedPhase.romTarget.extensionTargetDeg}°</div>
-            <div className="metric-sub">完全压直</div>
-          </div>
-          <div className="metric-cell">
-            <div className="metric-label">{flexionGoal.isCappedByMeniscus ? '屈膝保护上限' : '屈膝目标'}</div>
-            <div className="metric-value tabular">
-              {flexionGoal.isCappedByMeniscus ? `≤${flexionGoal.targetDeg}°` : `${flexionGoal.targetDeg}°`}
+        {/* 一眼看懂三格摘要：弯腿目标 / 冰敷 / 拐杖支具 */}
+        <div className="plan-tri-grid">
+          <div className="plan-tri-cell">
+            <div className="plan-tri-label">弯腿与伸直</div>
+            <div className="plan-tri-text tabular">
+              伸直 {selectedPhase.romTarget.extensionTargetDeg}° · 弯腿
+              {flexionGoal.isCappedByMeniscus ? ` ≤${flexionGoal.targetDeg}°` : ` ${flexionGoal.targetDeg}°`}
             </div>
-            <div className="metric-sub">{flexionGoal.isCappedByMeniscus ? '半月板限位' : '循序推进'}</div>
           </div>
-          <div className="metric-cell">
-            <div className="metric-label">达标进度</div>
-            <div className="metric-value tabular">
-              {viewingMilestoneStats.completed}/{viewingMilestoneStats.total}
-            </div>
-            <div className="metric-sub">
-              核心 {viewingMilestoneStats.criticalCompleted}/{viewingMilestoneStats.criticalTotal}
+          <div className="plan-tri-cell">
+            <div className="plan-tri-label">冰敷消肿</div>
+            <div className="plan-tri-text">{ICE_SHORT_GUIDE[selectedPhase.id] ?? '练后冰敷 15 分钟'}</div>
+          </div>
+          <div className="plan-tri-cell">
+            <div className="plan-tri-label">负重与支具</div>
+            <div className="plan-tri-text">
+              {profile.hasMeniscusRepair ? '遵医嘱限负重与支具角度' : '按无痛原则循序过渡'}
             </div>
           </div>
         </div>
+
+        <p className="small muted" style={{ margin: '10px 0 0' }}>
+          详细负重说明：
+          {profile.hasMeniscusRepair
+            ? selectedPhase.weightBearing.withMeniscusRepair
+            : selectedPhase.weightBearing.standard}
+        </p>
 
         {!isCurrentActive && (
           <div className="stack-sm" style={{ marginTop: 14 }}>
             {confirmEarlyAdvance && (
               <div className="banner banner--caution">
                 <IconAlert size={18} className="banner-icon" />
-                <div className="banner-body">
-                  <div className="banner-title">当前阶段核心门槛尚未全部达标</div>
-                  <div>
-                    「{currentPhaseObj.title}」还有未勾选的核心达标项。若已获主刀医生或康复师许可，请再次点击下方按钮确认切换。
-                  </div>
+                <div className="banner-body small">
+                  上一个阶段还有核心达标项没勾完。如果主刀医生已经同意进入本阶段，再点一次确认切换。
                 </div>
               </div>
             )}
@@ -131,34 +142,48 @@ export function PlanView({
               className={`btn ${confirmEarlyAdvance ? 'btn--dark' : 'btn--primary'} btn--full`}
               onClick={handleSetPhase}
             >
-              {confirmEarlyAdvance ? `确认切换为「${selectedPhase.code}」执行阶段` : `设为当前执行阶段（${selectedPhase.code}）`}
+              {confirmEarlyAdvance ? '确认切换到这个阶段' : '设为我现在正在练的阶段'}
             </button>
           </div>
         )}
       </section>
 
-      {/* 负重与注意事项 */}
-      <section className="panel" aria-label="负重与禁忌注意事项">
-        <h3 className="section-title" style={{ marginBottom: 8 }}>
-          负重原则与保护边界
-        </h3>
-        <div
-          style={{
-            padding: '10px 12px',
-            borderRadius: 'var(--radius-sm)',
-            background: profile.hasMeniscusRepair ? 'var(--caution-bg)' : 'var(--bg-subtle)',
-            border: `1px solid ${profile.hasMeniscusRepair ? 'var(--caution-border)' : 'var(--border-hairline)'}`,
-            fontSize: 13.5,
-            color: profile.hasMeniscusRepair ? 'var(--caution-text)' : 'var(--ink-primary)',
-          }}
-        >
-          <strong>负重说明：</strong>
-          {profile.hasMeniscusRepair
-            ? selectedPhase.weightBearing.withMeniscusRepair
-            : selectedPhase.weightBearing.standard}
+      {/* 进阶达标清单 */}
+      <section className="panel" aria-label="阶段达标清单">
+        <div className="section-head">
+          <h3 className="section-title">这一阶段做到这些再进阶</h3>
+          <span className="section-meta tabular">
+            已完成 {viewingMilestoneStats.completed}/{viewingMilestoneStats.total}
+          </span>
         </div>
 
-        <ul className="exercise-cue-list" style={{ marginTop: 12 }}>
+        {selectedPhase.milestones.map((m) => {
+          const checked = Boolean(milestones.completedIds[m.id]);
+          return (
+            <button key={m.id} type="button" className="check-item" onClick={() => onToggleMilestone(m.id)}>
+              <span className={`check-box ${checked ? 'check-box--checked' : ''}`}>
+                {checked && <IconCheck size={14} />}
+              </span>
+              <span style={{ flex: 1 }}>
+                <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 600, fontSize: 14 }}>{m.title}</span>
+                  {m.critical && <span className="badge badge--caution">必达</span>}
+                </span>
+                <span style={{ display: 'block', fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 2 }}>
+                  {m.detail}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* 关键注意事项 */}
+      <section className="panel" aria-label="注意事项">
+        <h3 className="section-title" style={{ marginBottom: 6 }}>
+          这个阶段最要注意的事
+        </h3>
+        <ul className="exercise-cue-list" style={{ marginTop: 0 }}>
           {selectedPhase.precautions.map((p, idx) => (
             <li key={idx}>{p}</li>
           ))}
@@ -171,69 +196,47 @@ export function PlanView({
         </ul>
       </section>
 
-      {/* 达标制进阶清单 */}
-      <section className="panel" aria-label="阶段达标进阶清单">
-        <div className="section-head">
-          <h3 className="section-title">本阶段达标进阶清单</h3>
-          <span className="section-meta tabular">
-            {viewingMilestoneStats.completed}/{viewingMilestoneStats.total}
+      {/* 折叠的红旗就医指征 */}
+      <section className="panel panel--flush">
+        <button
+          type="button"
+          className="row-between"
+          style={{ width: '100%', padding: '13px 16px' }}
+          onClick={() => setRedFlagsOpen((v) => !v)}
+        >
+          <span style={{ fontWeight: 600, fontSize: 14, color: 'var(--danger-text)' }}>
+            哪些异常需要马上停练看医生
           </span>
-        </div>
-        <p className="muted small" style={{ margin: '0 0 6px' }}>
-          临床康复遵循“达标制”而非“日历制”：完成标有“核心门槛”的项目后再进入下一阶段更稳妥。
-        </p>
+          <IconChevron
+            size={18}
+            style={{
+              color: 'var(--ink-muted)',
+              transform: redFlagsOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+              transition: 'transform 160ms ease',
+            }}
+          />
+        </button>
 
-        {selectedPhase.milestones.map((m) => {
-          const checked = Boolean(milestones.completedIds[m.id]);
-          return (
-            <button key={m.id} type="button" className="check-item" onClick={() => onToggleMilestone(m.id)}>
-              <span className={`check-box ${checked ? 'check-box--checked' : ''}`}>
-                {checked && <IconCheck size={14} />}
-              </span>
-              <span style={{ flex: 1 }}>
-                <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 600, fontSize: 14, color: 'var(--ink-primary)' }}>{m.title}</span>
-                  {m.critical && <span className="badge badge--caution">核心门槛</span>}
-                </span>
-                <span style={{ display: 'block', fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 3 }}>
-                  {m.detail}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </section>
-
-      {/* 红旗就医指征 */}
-      <section className="panel" aria-label="红旗症状与就医指征">
-        <div className="section-head">
-          <h3 className="section-title">红旗症状（立即停练并就医）</h3>
-        </div>
-        <div className="stack-sm">
-          {protocol.redFlags.map((rf) => (
-            <div
-              key={rf.id}
-              style={{
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-sm)',
-                border: '1px solid var(--danger-border)',
-                background: 'var(--danger-bg)',
-              }}
-            >
-              <div style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--danger-text)' }}>{rf.title}</div>
-              <div className="small" style={{ color: '#7f1d1d', marginTop: 3 }}>
-                {rf.detail}
+        {redFlagsOpen && (
+          <div className="stack-sm" style={{ padding: '0 16px 14px', borderTop: '1px solid var(--border-hairline)', paddingTop: 12 }}>
+            {protocol.redFlags.map((rf) => (
+              <div
+                key={rf.id}
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--danger-border)',
+                  background: 'var(--danger-bg)',
+                }}
+              >
+                <div style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--danger-text)' }}>{rf.title}</div>
+                <div className="small" style={{ color: '#7f1d1d', marginTop: 3 }}>
+                  {rf.action}
+                </div>
               </div>
-              <div className="small" style={{ color: '#7f1d1d', marginTop: 4, fontWeight: 600 }}>
-                处置建议：{rf.action}
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="divider" />
-        <p className="muted small" style={{ margin: 0 }}>
-          协议来源：{protocol.sourceName}。{protocol.disclaimer}
-        </p>
+            ))}
+          </div>
+        )}
       </section>
     </>
   );

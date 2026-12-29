@@ -6,11 +6,13 @@ import {
   evaluateSorenessRules,
   getDaysFromSurgery,
   getEffectiveFlexionTarget,
+  getExerciseDoneCount,
   getPhaseById,
   getPhaseMilestoneProgress,
   getSuggestedPhaseByTime,
   resolvePhaseExercises,
 } from '../rehabEngine';
+import { getExerciseKinematicSpec } from '../exerciseKinematics';
 
 describe('rehabEngine', () => {
   it('calculates days relative to surgery date accurately without timezone drift', () => {
@@ -94,5 +96,33 @@ describe('rehabEngine', () => {
     expect(summary).toContain('术后第 14 天');
     expect(summary).toContain('95°');
     expect(summary).toContain('轻度');
+  });
+
+  it('provides dedicated kinematic specs for every exercise and caps flexion animations under meniscus repair', () => {
+    const allExercises = DEFAULT_PROTOCOL.phases.flatMap((phase) => phase.exercises);
+    expect(allExercises.length).toBeGreaterThanOrEqual(20);
+    for (const ex of allExercises) {
+      const spec = getExerciseKinematicSpec(ex.id, false);
+      expect(spec.exerciseId).toBe(ex.id);
+    }
+
+    const seatedStd = getExerciseKinematicSpec('p2-seated-flex', false);
+    const seatedMen = getExerciseKinematicSpec('p2-seated-flex', true);
+    expect(seatedStd.peakAngleDeg).toBe(120);
+    expect(seatedMen.peakAngleDeg).toBe(90);
+    expect(seatedMen.isMeniscusCapped).toBe(true);
+  });
+
+  it('computes total rep targets and remains compatible with legacy set-based records', () => {
+    const prehab = getPhaseById(DEFAULT_PROTOCOL, 'prehab');
+    const resolved = resolvePhaseExercises(prehab, createDefaultProfile());
+    const slr = resolved.find((r) => r.exercise.id === 'pre-slr')!;
+    const prop = resolved.find((r) => r.exercise.id === 'pre-heel-prop')!;
+
+    expect(slr.targetTotalCount).toBe(30); // 3 sets * 10 reps
+    expect(prop.targetTotalCount).toBe(2); // duration exercise counts sessions
+
+    expect(getExerciseDoneCount({ completedSets: 1 }, slr)).toBe(10);
+    expect(getExerciseDoneCount({ completedSets: 1, completedReps: 14 }, slr)).toBe(14);
   });
 });
