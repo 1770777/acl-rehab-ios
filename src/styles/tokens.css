@@ -1,0 +1,44 @@
+:root {
+  /* Calm clinical monochrome + muted clinical teal */
+  --bg-canvas: #f6f8fa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-muted: #e8eef4;
+
+  --border-hairline: #e2e7ee;
+  --border-strong: #cbd5e1;
+
+  --ink-primary: #14191f;
+  --ink-secondary: #475569;
+  --ink-muted: #64748b;
+
+  --brand-primary: #0f6b75;
+  --brand-primary-active: #0b535b;
+  --brand-tint: #eaf4f5;
+  --brand-border: #bfe0e4;
+
+  /* Semantic clinical statuses (low-saturation, always paired with text) */
+  --ok-bg: #ecfdf3;
+  --ok-text: #166534;
+  --ok-border: #c5e8d4;
+
+  --caution-bg: #fff7ed;
+  --caution-text: #9a3412;
+  --caution-border: #fad6b8;
+
+  --danger-bg: #fef2f2;
+  --danger-text: #991b1b;
+  --danger-border: #fecaca;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue',
+    sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --nav-height: 64px;
+}
