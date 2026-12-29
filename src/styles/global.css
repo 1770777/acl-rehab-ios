@@ -1137,107 +1137,13 @@ textarea:focus-visible {
   aspect-ratio: 16 / 9;
   border-radius: 8px;
   overflow: hidden;
-  background-color: #f4f7f9;
+  background-color: #f3f7f8;
 }
 
-.diagram-frame-img {
-  position: absolute;
-  inset: 0;
+.diagram-vector-stage {
   width: 100%;
   height: 100%;
-  object-fit: contain;
   display: block;
-  transition: opacity 420ms cubic-bezier(0.25, 1, 0.5, 1), transform 420ms cubic-bezier(0.25, 1, 0.5, 1);
-}
-
-.diagram-frame-img--visible {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.diagram-frame-img--rest-hidden {
-  opacity: 0;
-  transform: scale(0.992);
-}
-
-.diagram-frame-img--peak-visible {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-}
-
-.diagram-frame-img--peak-hidden {
-  opacity: 0;
-  transform: translateY(2px) scale(0.992);
-}
-
-.motion-overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  transition: opacity 320ms cubic-bezier(0.25, 1, 0.5, 1);
-}
-
-.motion-layer--active {
-  opacity: 1;
-}
-
-.motion-layer--rest {
-  opacity: 0.28;
-}
-
-.motion-muscle-pulse {
-  fill: rgba(217, 104, 58, 0.16);
-  stroke: rgba(217, 104, 58, 0.72);
-  stroke-width: 1;
-  stroke-dasharray: 2.5 2;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: clinical-breathe 1.6s cubic-bezier(0.25, 1, 0.5, 1) infinite;
-}
-
-.motion-cool-ring {
-  fill: rgba(15, 107, 117, 0.08);
-  stroke: rgba(15, 107, 117, 0.62);
-  stroke-width: 1;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: clinical-breathe 2.2s cubic-bezier(0.25, 1, 0.5, 1) infinite;
-}
-
-.motion-cap-ring {
-  fill: rgba(194, 89, 42, 0.12);
-  stroke: rgba(194, 89, 42, 0.8);
-  stroke-width: 1.2;
-  stroke-dasharray: 2.2 1.8;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: clinical-breathe 1.8s cubic-bezier(0.25, 1, 0.5, 1) infinite;
-}
-
-.motion-float-up {
-  animation: float-up 1.4s cubic-bezier(0.25, 1, 0.5, 1) infinite;
-}
-
-.motion-float-down {
-  animation: float-down 1.4s cubic-bezier(0.25, 1, 0.5, 1) infinite;
-}
-
-.motion-slide-left {
-  animation: slide-left 1.6s cubic-bezier(0.25, 1, 0.5, 1) infinite;
-}
-
-.motion-arc-nudge {
-  animation: float-up 1.5s cubic-bezier(0.25, 1, 0.5, 1) infinite;
-}
-
-.motion-dash-flow {
-  animation: dash-flow 1.4s linear infinite;
-}
-
-.motion-delay {
-  animation-delay: 0.45s;
 }
 
 .phase-dot {
@@ -1250,7 +1156,7 @@ textarea:focus-visible {
 }
 
 .phase-dot--active {
-  background-color: #d9683a;
+  background-color: #d96432;
   animation: dot-pulse 1.4s cubic-bezier(0.25, 1, 0.5, 1) infinite;
 }
 
@@ -1293,63 +1199,6 @@ textarea:focus-visible {
   }
 }
 
-@keyframes clinical-breathe {
-  0%,
-  100% {
-    opacity: 0.38;
-    transform: scale(0.95);
-  }
-  50% {
-    opacity: 0.92;
-    transform: scale(1.07);
-  }
-}
-
-@keyframes float-up {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: translateY(2px);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(-2.5px);
-  }
-}
-
-@keyframes float-down {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: translateY(-2px);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(2.5px);
-  }
-}
-
-@keyframes slide-left {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: translateX(3px);
-  }
-  50% {
-    opacity: 1;
-    transform: translateX(-3px);
-  }
-}
-
-@keyframes dash-flow {
-  from {
-    stroke-dashoffset: 10;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
 @keyframes dot-pulse {
   0%,
   100% {
@@ -1365,15 +1214,6 @@ textarea:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .modal-backdrop,
   .timer-sheet,
-  .diagram-frame-img,
-  .motion-muscle-pulse,
-  .motion-cool-ring,
-  .motion-cap-ring,
-  .motion-float-up,
-  .motion-float-down,
-  .motion-slide-left,
-  .motion-arc-nudge,
-  .motion-dash-flow,
   .phase-dot--active {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
