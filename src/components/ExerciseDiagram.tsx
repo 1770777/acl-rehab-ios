@@ -59,8 +59,112 @@ function lerp(a: number, b: number, t: number): number {
 }
 
 /**
- * 阶段二至四（暂待 AI 配额刷新）使用的同配色饱满人体扁平医学矢量插画：
- * 与 Nano Banana 3 保持一致的 #F4F7F9 底色、青灰运动服 #7EB3BC、浅灰短裤 #CBD5E1、暖肤色 #F3D0B1 与暖橙肌群高亮 #D9683A。
+ * 精准贴合 16:9 医学插画的透明临床动效叠层（GPU transform/opacity 驱动，60fps）
+ */
+function ClinicalMotionOverlay({
+  archetype,
+  isActive,
+  isMeniscusCapped,
+}: {
+  archetype: KinematicArchetype;
+  isActive: boolean;
+  isMeniscusCapped: boolean;
+}) {
+  const activeClass = isActive ? 'motion-layer--active' : 'motion-layer--rest';
+
+  switch (archetype) {
+    case 'slr':
+      return (
+        <svg viewBox="0 0 160 90" className={`motion-overlay ${activeClass}`} aria-hidden="true">
+          {/* 股四头肌发力呼吸光晕 */}
+          <ellipse cx="99" cy="49" rx="11" ry="4.5" transform="rotate(-22 99 49)" className="motion-muscle-pulse" />
+          {/* 抬腿弧线与上升箭头 */}
+          <path d="M 118 59 A 24 24 0 0 0 113 46" fill="none" stroke="#0F6B75" strokeWidth="1.2" strokeDasharray="2.5 2" className="motion-dash-flow" />
+          <g className="motion-float-up">
+            <path d="M 129 48 L 126 39" stroke="#0F6B75" strokeWidth="1.4" strokeLinecap="round" />
+            <path d="M 123.5 41.5 L 126 38.5 L 128.5 41" fill="none" stroke="#0F6B75" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+        </svg>
+      );
+
+    case 'ankle-pump':
+      return (
+        <svg viewBox="0 0 160 90" className={`motion-overlay ${activeClass}`} aria-hidden="true">
+          {/* 小腿泵血微脉动 */}
+          <ellipse cx="119" cy="55" rx="11" ry="4.5" className="motion-muscle-pulse" />
+          {/* 脚尖勾起/绷直弧形往复箭头 */}
+          <path d="M 143 39 A 14 14 0 0 1 147 54" fill="none" stroke="#0F6B75" strokeWidth="1.25" strokeDasharray="2.5 2" className="motion-dash-flow" />
+          <g className="motion-arc-nudge">
+            <path d="M 141.2 41.8 L 142.8 38.6 L 145.6 40.4" fill="none" stroke="#0F6B75" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M 144.6 52 L 147 54.6 L 149.2 51.6" fill="none" stroke="#0F6B75" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.65" />
+          </g>
+        </svg>
+      );
+
+    case 'quad-set':
+      return (
+        <svg viewBox="0 0 160 90" className={`motion-overlay ${activeClass}`} aria-hidden="true">
+          {/* 大腿前侧等长收缩呼吸环 */}
+          <ellipse cx="99" cy="54" rx="10.5" ry="4.2" className="motion-muscle-pulse" />
+          {/* 膝盖上方柔和向下压膝箭头 */}
+          <g className="motion-float-down">
+            <path d="M 105 35 L 105 46" stroke="#C2592A" strokeWidth="1.5" strokeLinecap="round" />
+            <path d="M 102.2 43.2 L 105 46.5 L 107.8 43.2" fill="none" stroke="#C2592A" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+          <g className="motion-float-down motion-delay">
+            <path d="M 105 30 L 105 35" stroke="#C2592A" strokeWidth="1.1" strokeLinecap="round" opacity="0.55" />
+          </g>
+        </svg>
+      );
+
+    case 'heel-prop':
+      return (
+        <svg viewBox="0 0 160 90" className={`motion-overlay ${activeClass}`} aria-hidden="true">
+          {/* 膝窝下方悬空标尺虚线 */}
+          <line x1="106" y1="57" x2="106" y2="65" stroke="#0F6B75" strokeWidth="1.2" strokeDasharray="2 1.8" />
+          <line x1="101" y1="65" x2="111" y2="65" stroke="#0F6B75" strokeWidth="1.1" opacity="0.7" />
+          {/* 膝盖上方温和重力向下微浮箭头 */}
+          <g className="motion-float-down">
+            <path d="M 106 34 L 106 45" stroke="#0F6B75" strokeWidth="1.4" strokeLinecap="round" />
+            <path d="M 103.3 42.4 L 106 45.5 L 108.7 42.4" fill="none" stroke="#0F6B75" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+        </svg>
+      );
+
+    case 'heel-slide':
+      return (
+        <svg viewBox="0 0 160 90" className={`motion-overlay ${activeClass}`} aria-hidden="true">
+          {/* 膝盖弯腿呼吸环（半月板保护时高亮橙色） */}
+          <circle
+            cx="100"
+            cy="33"
+            r="6.5"
+            className={isMeniscusCapped ? 'motion-cap-ring' : 'motion-cool-ring'}
+          />
+          {/* 床面脚跟滑行往复引导流光线 */}
+          <path d="M 137 67 L 114 67" fill="none" stroke="#0F6B75" strokeWidth="1.4" strokeDasharray="3 2" className="motion-dash-flow" />
+          <g className="motion-slide-left">
+            <path d="M 118 64.6 L 114 67 L 118 69.4" fill="none" stroke="#0F6B75" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+        </svg>
+      );
+
+    case 'ice-elevate':
+      return (
+        <svg viewBox="0 0 160 90" className={`motion-overlay ${activeClass}`} aria-hidden="true">
+          {/* 冰袋冷青色柔和消肿波纹 */}
+          <ellipse cx="106" cy="42" rx="11" ry="6" className="motion-cool-ring" />
+          <ellipse cx="106" cy="42" rx="16" ry="9" className="motion-cool-ring motion-delay" />
+        </svg>
+      );
+
+    default:
+      return null;
+  }
+}
+
+/**
+ * 阶段二至四（暂待 AI 配额刷新）使用的同配色饱满人体扁平医学矢量插画
  */
 function FilledClinicalVector({
   archetype,
@@ -135,7 +239,6 @@ function FilledClinicalVector({
           {drawLimb(122, 46, 122, 88, 22, shirt)}
           {drawHead(122, 30)}
           {drawLimb(122, 54, 144, 88, 8.5, skin)}
-          {/* 90° 保护参考线 */}
           <line x1="184" y1="90" x2="184" y2="156" stroke={isMeniscusCapped ? muscle : '#CBD5E1'} strokeWidth={1.3} strokeDasharray="4 3" />
           {drawLimb(136, 90, 184, 90, 13, skin, true)}
           {drawLimb(184, 90, ankleX, ankleY, 10.5, skin)}
@@ -336,11 +439,6 @@ function FilledClinicalVector({
   }
 }
 
-/**
- * 统一医学插画演示组件：
- * - 术前与术后 0–2 周：使用 Nano Banana 3 高清医学插画（动态动作双关键帧平滑切换）
- * - 阶段二至四：使用同配色饱满人体医学矢量插画（零 404 裂图，支持相位锁死动画）
- */
 export function ExerciseDiagram({
   exerciseId,
   hasMeniscusRepair,
@@ -360,7 +458,7 @@ export function ExerciseDiagram({
     if (variant !== 'stage') return;
     if (peakSrc && restSrc && phase === 'preview') {
       setPreviewShowPeak(true);
-      const id = window.setInterval(() => setPreviewShowPeak((prev) => !prev), 1500);
+      const id = window.setInterval(() => setPreviewShowPeak((prev) => !prev), 1600);
       return () => window.clearInterval(id);
     }
     if (!peakSrc) {
@@ -376,7 +474,6 @@ export function ExerciseDiagram({
     return undefined;
   }, [variant, phase, peakSrc, restSrc]);
 
-  // 矢量平滑进度（仅用于无位图资源的阶段二至四）
   let vectorT = 0.9;
   if (!peakSrc && variant === 'stage') {
     if (phase === 'preview') {
@@ -411,15 +508,26 @@ export function ExerciseDiagram({
   }
 
   const showPeakFrame = !restSrc || phase === 'hold' || (phase === 'preview' && previewShowPeak);
+  const isMotionActive = phase === 'hold' || (phase === 'preview' && showPeakFrame);
   const stageAngleText =
     spec.peakAngleDeg === 0
       ? `${spec.angleUnitLabel} 0°`
       : `${spec.angleUnitLabel} ${Math.abs(spec.peakAngleDeg)}°`;
 
+  const stepBarPct =
+    phase === 'hold' || phase === 'rest'
+      ? Math.round(Math.max(0, Math.min(1, phaseProgress)) * 100)
+      : showPeakFrame
+        ? 100
+        : 0;
+
   return (
     <div className="diagram-stage" role="img" aria-label={`${spec.postureLabel}医学动作示范`}>
       <div className="diagram-stage-meta">
-        <span className="diagram-tag">{spec.targetMuscleLabel}</span>
+        <span className="row" style={{ gap: 6 }}>
+          <span className={`phase-dot ${isMotionActive ? 'phase-dot--active' : ''}`} />
+          <span className="diagram-tag">{spec.targetMuscleLabel}</span>
+        </span>
         <span className="diagram-angle tabular">
           {stageAngleText}
           {spec.isMeniscusCapped ? ' · 半月板限≤90°' : ''}
@@ -433,21 +541,24 @@ export function ExerciseDiagram({
               <img
                 src={restSrc}
                 alt={`${spec.postureLabel}起始姿势`}
-                className="diagram-frame-img"
-                style={{ opacity: showPeakFrame ? 0 : 1 }}
+                className={`diagram-frame-img ${showPeakFrame ? 'diagram-frame-img--rest-hidden' : 'diagram-frame-img--visible'}`}
                 decoding="async"
               />
             )}
             <img
               src={peakSrc}
               alt={`${spec.postureLabel}发力姿势`}
-              className="diagram-frame-img"
-              style={{ opacity: showPeakFrame ? 1 : 0 }}
+              className={`diagram-frame-img ${showPeakFrame ? 'diagram-frame-img--peak-visible' : 'diagram-frame-img--peak-hidden'}`}
               decoding="async"
+            />
+            <ClinicalMotionOverlay
+              archetype={spec.archetype}
+              isActive={isMotionActive}
+              isMeniscusCapped={spec.isMeniscusCapped}
             />
           </>
         ) : (
-          <svg viewBox="0 0 320 166" className="diagram-frame-img">
+          <svg viewBox="0 0 320 166" className="diagram-frame-img diagram-frame-img--visible">
             <FilledClinicalVector
               archetype={spec.archetype}
               peakAngleDeg={spec.peakAngleDeg}
@@ -457,6 +568,14 @@ export function ExerciseDiagram({
             />
           </svg>
         )}
+      </div>
+
+      {/* 阶段节拍进度细条 */}
+      <div className="cadence-track" aria-hidden="true">
+        <div
+          className={`cadence-fill ${phase === 'rest' ? 'cadence-fill--rest' : ''}`}
+          style={{ width: `${stepBarPct}%` }}
+        />
       </div>
 
       {spec.safetyAnnotation && (
