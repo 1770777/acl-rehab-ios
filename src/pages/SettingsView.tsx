@@ -15,12 +15,15 @@ import type { GraftType, PatientProfile, RehabProtocol } from '../types/rehab';
 import { IconAlert, IconChevron, IconCopy, IconDownload } from '../components/Icons';
 
 interface SettingsViewProps {
+  today: string;
+  hasTodayData: boolean;
   state: PersistedState;
   storageHealth: StorageHealth;
   runtimeEnv: RuntimeEnv;
   onUpdateProfile: (patch: Partial<PatientProfile>) => void;
   onReplaceProtocol: (protocol: RehabProtocol) => void;
   onRestoreBackup: (nextState: PersistedState) => void;
+  onClearTodayData: () => void;
   onResetAllData: () => void;
   onNotify: (msg: string) => void;
 }
@@ -28,12 +31,15 @@ interface SettingsViewProps {
 const GRAFT_TYPES: GraftType[] = ['unknown', 'hamstring', 'patellar', 'quadriceps', 'allograft'];
 
 export function SettingsView({
+  today,
+  hasTodayData,
   state,
   storageHealth,
   runtimeEnv,
   onUpdateProfile,
   onReplaceProtocol,
   onRestoreBackup,
+  onClearTodayData,
   onResetAllData,
   onNotify,
 }: SettingsViewProps) {
@@ -42,7 +48,8 @@ export function SettingsView({
   const [recoveryInput, setRecoveryInput] = useState('');
   const [protocolEditorOpen, setProtocolEditorOpen] = useState(false);
   const [protocolDraft, setProtocolDraft] = useState('');
-  const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmClearToday, setConfirmClearToday] = useState(false);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -65,7 +72,7 @@ export function SettingsView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `acl-rehab-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `acl-rehab-backup-${today}.json`;
     a.click();
     URL.revokeObjectURL(url);
     onNotify('已导出备份文件');
@@ -75,7 +82,7 @@ export function SettingsView({
     const code = encodeRecoveryCode(state);
     try {
       await navigator.clipboard.writeText(code);
-      onNotify('备份码已复制，发给微信“文件传输助手”保存即可');
+      onNotify('备份码已复制，发到微信“文件传输助手”保存即可');
     } catch {
       setAdvancedOpen(true);
       setRecoveryInput(code);
@@ -106,7 +113,7 @@ export function SettingsView({
       try {
         const next = validateAndParseBackup(String(reader.result ?? ''));
         onRestoreBackup(next);
-        onNotify(`已从文件恢复 ${next.logs.length} 天记录`);
+        onNotify(`已恢复 ${next.logs.length} 天记录`);
       } catch (err) {
         onNotify(err instanceof Error ? err.message : '备份文件格式不对');
       }
@@ -132,11 +139,11 @@ export function SettingsView({
 
   return (
     <>
-      {/* 1. 最核心的 4 个手术设置（大白话，10 秒填完） */}
-      <section className="panel" aria-label="我的手术情况">
+      {/* 1. 核心手术情况 */}
+      <section className="panel" aria-label="手术情况">
         <div className="section-head">
           <h2 className="section-title">手术情况</h2>
-          <span className="section-meta">做完手术随时改</span>
+          <span className="section-meta">随时可改</span>
         </div>
 
         <div className="field">
@@ -161,7 +168,7 @@ export function SettingsView({
 
         <div className="field">
           <label htmlFor="surgery-date" className="field-label">
-            {profile.mode === 'prehab' ? '预计手术日期（没定可以空着）' : '手术日期'}
+            {profile.mode === 'prehab' ? '预计手术日期（可空着）' : '手术日期'}
           </label>
           <input
             id="surgery-date"
@@ -195,9 +202,7 @@ export function SettingsView({
         <div className="switch-row" style={{ marginTop: 14 }}>
           <div style={{ flex: 1 }}>
             <div className="field-label">有没有缝半月板？</div>
-            <div className="field-hint">
-              打开后会自动把早期弯腿演示和目标锁在 90° 以内，并暂停不能做的微蹲。
-            </div>
+            <div className="field-hint">开启后早期弯腿锁在 90° 内，并暂停微蹲。</div>
           </div>
           <button
             type="button"
@@ -215,15 +220,16 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* 2. 数据备份（一句话讲清楚，不晒技术词） */}
-      <section className="panel" aria-label="备份记录防丢失">
+      {/* 2. 数据备份与清空（直达清空今日 / 清空全部） */}
+      <section className="panel" aria-label="备份与清空数据">
         <div className="section-head">
-          <h3 className="section-title">防丢备份</h3>
-          <span className="section-meta tabular">本机已存 {logs.length} 天</span>
+          <h3 className="section-title">本机数据管理</h3>
+          <span className="section-meta tabular">已存 {logs.length} 天</span>
         </div>
         <p className="muted small" style={{ margin: '0 0 12px' }}>
-          所有打卡都存在你手机里，不上云。建议每周点一次“复制备份码”发到微信文件传输助手留底，换手机也能 10 秒恢复。
+          记录只存在你手机本地，建议每周点一次备份发给自己微信留底。
         </p>
+
         <div className="row">
           <button type="button" className="btn btn--primary btn--full" onClick={handleCopyRecoveryCode}>
             <IconCopy size={16} />
@@ -234,6 +240,92 @@ export function SettingsView({
             存成文件
           </button>
         </div>
+
+        <div className="divider" />
+
+        {/* 清空今天数据 */}
+        <div className="row-between" style={{ padding: '4px 0' }}>
+          <div>
+            <div className="field-label">清空今天数据</div>
+            <div className="field-hint">只删今日（{today}）打卡和角度，保留历史</div>
+          </div>
+          {!confirmClearToday ? (
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              disabled={!hasTodayData}
+              onClick={() => {
+                setConfirmClearToday(true);
+                setConfirmClearAll(false);
+              }}
+            >
+              清空今天
+            </button>
+          ) : (
+            <div className="row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn--danger btn--sm"
+                onClick={() => {
+                  onClearTodayData();
+                  setConfirmClearToday(false);
+                }}
+              >
+                确认清空
+              </button>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setConfirmClearToday(false)}>
+                取消
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="divider" />
+
+        {/* 清空全部数据 */}
+        <div className="row-between" style={{ padding: '4px 0' }}>
+          <div>
+            <div className="field-label" style={{ color: 'var(--danger-text)' }}>
+              清空全部数据
+            </div>
+            <div className="field-hint">删除全部历史打卡与手术设置</div>
+          </div>
+          {!confirmClearAll ? (
+            <button
+              type="button"
+              className="btn btn--danger btn--sm"
+              onClick={() => {
+                setConfirmClearAll(true);
+                setConfirmClearToday(false);
+              }}
+            >
+              清空全部
+            </button>
+          ) : (
+            <div className="row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn--danger btn--sm"
+                onClick={() => {
+                  onResetAllData();
+                  setConfirmClearAll(false);
+                }}
+              >
+                确认清空
+              </button>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setConfirmClearAll(false)}>
+                取消
+              </button>
+            </div>
+          )}
+        </div>
+
+        {confirmClearAll && (
+          <div className="banner banner--danger" style={{ marginTop: 10, padding: '8px 10px' }}>
+            <IconAlert size={16} className="banner-icon" />
+            <div className="banner-body small">清空全部数据后无法找回，建议先点上方“复制备份码”。</div>
+          </div>
+        )}
       </section>
 
       {/* 3. iPhone 添加到桌面 */}
@@ -243,11 +335,11 @@ export function SettingsView({
         </h3>
         <ol className="exercise-cue-list" style={{ marginTop: 0, paddingLeft: 18 }}>
           <li>微信里点右上角“···” → 选<strong>在默认浏览器（Safari）打开</strong>。</li>
-          <li>点 Safari 底部中间的<strong>分享按钮</strong> → 选<strong>添加到主屏幕</strong>。</li>
+          <li>点 Safari 底部<strong>分享按钮</strong> → 选<strong>添加到主屏幕</strong>。</li>
         </ol>
       </section>
 
-      {/* 4. 折叠的高级设置：不吓跑普通用户，需要时随时展开 */}
+      {/* 4. 折叠的高级工具 */}
       <section className="panel panel--flush" aria-label="更多设置与医嘱导入">
         <button
           type="button"
@@ -256,7 +348,7 @@ export function SettingsView({
           onClick={() => setAdvancedOpen((v) => !v)}
         >
           <span style={{ fontWeight: 600, fontSize: 14, color: 'var(--ink-secondary)' }}>
-            更多设置（恢复备份 / 医院医嘱备注与导入 / 清空）
+            更多设置（恢复备份 / 医院医嘱备注与导入）
           </span>
           <IconChevron
             size={18}
@@ -270,7 +362,6 @@ export function SettingsView({
 
         {advancedOpen && (
           <div className="stack-md" style={{ padding: '12px 16px 16px', borderTop: '1px solid var(--border-hairline)' }}>
-            {/* 医生补充医嘱 */}
             <div className="field">
               <label htmlFor="graft-type" className="field-label">
                 移植物类型（出院小结查看）
@@ -318,7 +409,6 @@ export function SettingsView({
 
             <div className="divider" style={{ margin: '4px 0' }} />
 
-            {/* 恢复备份 */}
             <div className="field" style={{ marginTop: 0 }}>
               <label htmlFor="restore-input" className="field-label">
                 恢复之前的备份
@@ -353,9 +443,8 @@ export function SettingsView({
 
             <div className="divider" style={{ margin: '4px 0' }} />
 
-            {/* 导入医院定制 JSON 协议 */}
             <div className="stack-sm">
-              <div className="field-label">按医院纸质康复单定制方案（JSON）</div>
+              <div className="field-label">按医院纸质单定制方案</div>
               <div className="row">
                 <button type="button" className="btn btn--secondary btn--sm" onClick={handleOpenProtocolEditor}>
                   {protocolEditorOpen ? '收起方案代码' : '导入/编辑方案'}
@@ -379,7 +468,7 @@ export function SettingsView({
                     style={{ minHeight: 160, fontSize: 11.5 }}
                     value={protocolDraft}
                     onChange={(e) => setProtocolDraft(e.target.value)}
-                    aria-label="自定义康复方案 JSON"
+                    aria-label="自定义康复方案"
                   />
                   <button type="button" className="btn btn--primary btn--sm" onClick={handleApplyProtocolJson}>
                     校验并应用
@@ -388,47 +477,10 @@ export function SettingsView({
               )}
             </div>
 
-            <div className="divider" style={{ margin: '4px 0' }} />
-
-            {/* 存储状态简报 */}
             <div className="small muted">
               本机存储：{storageHealth.engine} ·{' '}
               {runtimeEnv.isStandalonePWA ? '主屏幕独立模式' : runtimeEnv.isWeChat ? '微信内置浏览器' : '浏览器模式'}
             </div>
-
-            {/* 清空数据 */}
-            <div className="row-between">
-              <span className="small" style={{ color: 'var(--danger-text)', fontWeight: 600 }}>
-                清空本机全部记录
-              </span>
-              {!confirmClear ? (
-                <button type="button" className="btn btn--danger btn--sm" onClick={() => setConfirmClear(true)}>
-                  清空
-                </button>
-              ) : (
-                <div className="row" style={{ gap: 6 }}>
-                  <button
-                    type="button"
-                    className="btn btn--danger btn--sm"
-                    onClick={() => {
-                      onResetAllData();
-                      setConfirmClear(false);
-                    }}
-                  >
-                    确认清空
-                  </button>
-                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => setConfirmClear(false)}>
-                    取消
-                  </button>
-                </div>
-              )}
-            </div>
-            {confirmClear && (
-              <div className="banner banner--danger" style={{ padding: '8px 10px' }}>
-                <IconAlert size={16} className="banner-icon" />
-                <div className="banner-body small">清空后不可找回，请先复制备份码。</div>
-              </div>
-            )}
           </div>
         )}
       </section>

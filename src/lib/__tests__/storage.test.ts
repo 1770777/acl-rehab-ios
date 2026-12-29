@@ -5,6 +5,7 @@ import {
   buildBackupPayload,
   createInitialState,
   decodeRecoveryCode,
+  deleteDailyLog,
   encodeRecoveryCode,
   loadPersistedState,
   replaceAllState,
@@ -35,6 +36,18 @@ describe('storage & backup resilience', () => {
     expect(loaded.state.profile.doctorNotes).toBe('术后 4 周内屈膝不超过 90°');
     expect(loaded.state.logs).toHaveLength(1);
     expect(loaded.state.logs[0].flexionDeg).toBe(118);
+
+    // 删除指定日期记录时仅清空当天，保留其他历史日期与档案
+    const yesterday = {
+      ...createEmptyDailyLog('2026-12-28', 'prehab'),
+      flexionDeg: 112,
+    };
+    await saveDailyLog(yesterday);
+    await deleteDailyLog('2026-12-29');
+    const afterDeleteToday = await loadPersistedState();
+    expect(afterDeleteToday.state.logs).toHaveLength(1);
+    expect(afterDeleteToday.state.logs[0].date).toBe('2026-12-28');
+    expect(afterDeleteToday.state.profile.hasMeniscusRepair).toBe(true);
   });
 
   it('round-trips JSON backup and recovery code and rejects corrupted input', () => {

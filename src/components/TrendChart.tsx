@@ -138,7 +138,7 @@ export function TrendChart({ logs, flexionTargetDeg }: TrendChartProps) {
         </span>
         <span className="row" style={{ gap: 6 }}>
           <span style={{ width: 12, height: 0, borderTop: '2px dashed #C2410C', display: 'inline-block' }} />
-          疼痛 VAS（0–10）
+          疼痛评分（0–10）
         </span>
       </div>
     </div>

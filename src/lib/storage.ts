@@ -103,6 +103,15 @@ function writeLogRecord(db: IDBDatabase, log: DailyLog): Promise<void> {
   });
 }
 
+function deleteLogRecord(db: IDBDatabase, date: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(LOG_STORE, 'readwrite');
+    tx.objectStore(LOG_STORE).delete(date);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`Failed deleting log ${date}`));
+  });
+}
+
 function saveFallback(state: PersistedState): void {
   try {
     if (typeof localStorage !== 'undefined') {
@@ -217,6 +226,20 @@ export async function saveDailyLog(log: DailyLog, fullStateForFallback?: Persist
     const db = await openDatabase();
     try {
       await writeLogRecord(db, log);
+    } finally {
+      db.close();
+    }
+  } catch {
+    // fallback handled above
+  }
+}
+
+export async function deleteDailyLog(date: string, fullStateForFallback?: PersistedState): Promise<void> {
+  if (fullStateForFallback) saveFallback(fullStateForFallback);
+  try {
+    const db = await openDatabase();
+    try {
+      await deleteLogRecord(db, date);
     } finally {
       db.close();
     }

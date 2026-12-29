@@ -186,7 +186,7 @@ export function TodayView({
         <div className="section-head">
           <div>
             <h2 className="section-title">今日训练</h2>
-            <span className="section-meta">点动作直接看骨科动态示范并跟练</span>
+            <span className="section-meta">点动作直接看示范并跟练</span>
           </div>
           <button
             type="button"

@@ -4,9 +4,11 @@ import {
   evaluateSorenessRules,
   formatLocalDate,
   getDaysFromSurgery,
+  getPhaseById,
 } from './lib/rehabEngine';
 import {
   createInitialState,
+  deleteDailyLog,
   detectRuntimeEnvironment,
   loadPersistedState,
   type PersistedState,
@@ -203,24 +205,40 @@ export function App() {
     void replaceAllState(nextState);
   }, []);
 
+  const handleClearTodayData = useCallback(() => {
+    setState((prev) => {
+      const nextLogs = prev.logs.filter((l) => l.date !== today);
+      const nextState: PersistedState = { ...prev, logs: nextLogs };
+      void deleteDailyLog(today, nextState);
+      return nextState;
+    });
+    notify('已清空今天的数据，历史记录已保留');
+  }, [notify, today]);
+
   const handleResetAllData = useCallback(() => {
     const clean = createInitialState();
     setState(clean);
     void replaceAllState(clean);
-    notify('已清空本机记录');
+    notify('已清空本机全部记录');
   }, [notify]);
 
+  const activePhase = getPhaseById(state.protocol, state.profile.activePhaseId);
   const daysFromSurgery = getDaysFromSurgery(state.profile.surgeryDate, today);
 
   const statusHeadline = (() => {
-    if (state.profile.mode === 'prehab' || daysFromSurgery === null || daysFromSurgery < 0) {
+    if (state.profile.activePhaseId === 'prehab') {
       if (daysFromSurgery !== null && daysFromSurgery < 0) {
         return `距手术还有 ${Math.abs(daysFromSurgery)} 天`;
       }
       return '术前准备 · 还没做手术';
     }
-    return `术后第 ${daysFromSurgery} 天（第 ${Math.floor(daysFromSurgery / 7) + 1} 周）`;
+    if (daysFromSurgery !== null && daysFromSurgery >= 0) {
+      return `术后第 ${daysFromSurgery} 天 · 第 ${Math.floor(daysFromSurgery / 7) + 1} 周`;
+    }
+    return `${activePhase.title} · 未填手术日`;
   })();
+
+  const hasTodayData = state.logs.some((l) => l.date === today);
 
   return (
     <div className="app-shell">
@@ -286,12 +304,15 @@ export function App() {
           />
         ) : (
           <SettingsView
+            today={today}
+            hasTodayData={hasTodayData}
             state={state}
             storageHealth={storageHealth}
             runtimeEnv={runtimeEnv}
             onUpdateProfile={handleUpdateProfile}
             onReplaceProtocol={handleReplaceProtocol}
             onRestoreBackup={handleRestoreBackup}
+            onClearTodayData={handleClearTodayData}
             onResetAllData={handleResetAllData}
             onNotify={notify}
           />
